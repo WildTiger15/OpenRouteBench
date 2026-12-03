@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRouteBench: wallet agent demo</title>
+  <meta name="description" content="Ask a tool calling AI agent about any public Ethereum wallet. Built with the Vercel AI SDK on open weight models through OpenRouter.">
+  <style>
+    :root {
+      --bg: #ffffff; --panel: #f6f7f9; --border: #e3e5e8;
+      --text: #191919; --muted: #666666; --accent: #257de0; --accent-text: #ffffff;
+      --error-bg: #fdecec; --error-text: #8a1c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141414; --panel: #1e1f21; --border: #33363a;
+        --text: #efefef; --muted: #9c9c9c; --accent: #338ced;
+        --error-bg: #3a1c1c; --error-text: #ffb4b4;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    .lead { color: var(--muted); margin: 0 0 28px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+    label:first-child { margin-top: 0; }
+    .hint { font-weight: 400; color: var(--muted); }
+    input, select, textarea {
+      width: 100%; font: inherit; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+    textarea { resize: vertical; min-height: 64px; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+    .examples button {
+      font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; cursor: pointer;
+    }
+    .examples button:hover { border-color: var(--accent); }
+    .row { display: flex; gap: 12px; align-items: end; margin-top: 16px; }
+    .row > div { flex: 1; }
+    .ask {
+      font: inherit; font-weight: 600; color: var(--accent-text); background: var(--accent);
+      border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; min-width: 110px;
+    }
+    .ask:disabled { opacity: 0.6; cursor: wait; }
+    #result { margin-top: 20px; }
+    .answer { white-space: pre-wrap; font-size: 17px; margin: 0 0 14px; }
+    .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+    .tool {
+      font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px;
+    }
+    .stats { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 14px; }
+    .stats strong { color: var(--text); font-weight: 600; }
+    .error { background: var(--error-bg); color: var(--error-text); border-radius: 8px; padding: 12px 14px; }
+    footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ask about any Ethereum wallet</h1>
+  <p class="lead">
+    An AI agent that reads public blockchain data by calling tools. Same code, any open weight model:
+    pick one below. Read only: it never asks for keys and never sends transactions.
+  </p>
+
+  <form class="card" id="form">
+    <label for="address">Wallet address <span class="hint">(optional, public 0x address)</span></label>
+    <input id="address" autocomplete="off" spellcheck="false"
+           value="0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045">
+
+    <label for="question">Question</label>
+    <textarea id="question" maxlength="300">What is the balance of this wallet?</textarea>
+    <div class="examples" aria-label="Example questions">
+      <button type="button">What is the balance of this wallet?</button>
+      <button type="button">What were its last 3 transactions?</button>
+      <button type="button">What is the balance in US dollars?</button>
+      <button type="button">What is the price of ETH?</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="model">Model</label>
+        <select id="model"><option>Loading models...</option></select>
+      </div>
+      <button class="ask" id="ask" type="submit">Ask</button>
+    </div>
+
+    <div id="result" aria-live="polite"></div>
+  </form>
+
+  <footer>
+    <span id="limits"></span>
+    Built with the <a href="https://ai-sdk.dev">Vercel AI SDK</a> and
+    <a href="https://openrouter.ai">OpenRouter</a>.
+    Code, benchmark and docs: <a href="https://github.com/WildTiger15/OpenRouteBench">OpenRouteBench on GitHub</a>.
+  </footer>
+</main>
+
+<script>
+  const form = document.getElementById("form");
+  const addressInput = document.getElementById("address");
+  const questionInput = document.getElementById("question");
+  const modelSelect = document.getElementById("model");
+  const askButton = document.getElementById("ask");
+  const result = document.getElementById("result");
+
+  // Make an element with text. Model output is always set as text, never HTML.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Fill the model list from the server, so the page and the allowlist never disagree.
+  fetch("/api/ask")
+    .then((r) => r.json())
+    .then((config) => {
+      modelSelect.replaceChildren(...config.models.map((m) => el("option", "", m)));
+      document.getElementById("limits").textContent =
+        `Each visitor can ask ${config.questionsPerHour} questions per hour.`;
+    })
+    .catch(() => modelSelect.replaceChildren(el("option", "", "Could not load models")));
+
+  // Example buttons fill in the question.
+  document.querySelectorAll(".examples button").forEach((button) => {
+    button.addEventListener("click", () => {
+      questionInput.value = button.textContent;
+      questionInput.focus();
+    });
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    askButton.disabled = true;
+    askButton.textContent = "Thinking...";
+    result.replaceChildren();
+
+    try {
+      const response = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          question: questionInput.value,
+          address: addressInput.value,
+          model: modelSelect.value,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      showAnswer(data);
+    } catch (error) {
+      result.replaceChildren(el("div", "error", error.message));
+    } finally {
+      askButton.disabled = false;
+      askButton.textContent = "Ask";
+    }
+  });
+
+  function showAnswer(data) {
+    // Models often use **bold**; show it as plain text without the stars.
+    const answer = el("p", "answer", data.answer.replace(/\*\*/g, ""));
+
+    const tools = el("div", "tools");
+    if (data.toolCalls.length === 0) tools.append(el("span", "tool", "no tool called"));
+    for (const call of data.toolCalls) {
+      tools.append(el("span", "tool", `${call.name}(${JSON.stringify(call.args)})`));
+    }
+
+    const stats = el("div", "stats");
+    const stat = (label, value) => {
+      const item = el("span", "", `${label} `);
+      item.append(el("strong", "", value));
+      return item;
+    };
+    stats.append(
+      stat("Model", data.model),
+      stat("Latency", `${(data.latencyMs / 1000).toFixed(2)} s`),
+      stat("Cost", `$${data.costUsd.toFixed(6)}`),
+      stat("Tokens", `${data.tokensIn} in, ${data.tokensOut} out`),
+    );
+
+    result.replaceChildren(answer, tools, stats);
+  }
+</script>
+</body>
+</html>
