@@ -242,7 +242,8 @@ def load_prompts(limit=None):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    # line_buffering: show each result as it happens, even when output goes to a file.
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     parser = argparse.ArgumentParser(description="Run the OpenRouteBench benchmark.")
     parser.add_argument("--models", help="comma separated model names (default: all 4)")
     parser.add_argument("--limit", type=int, help="only run the first N prompts")
