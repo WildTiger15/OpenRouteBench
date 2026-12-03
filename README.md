@@ -4,7 +4,7 @@
 
 OpenRouteBench is a small open source starter kit and public benchmark. It runs the same AI agent (one that reads public Ethereum wallet data by calling tools) on any OpenAI compatible gateway, with templates for **LangChain (Python)** and the **Vercel AI SDK (TypeScript)**, and benchmarks four open weight model families through OpenRouter on **tool call accuracy, latency and cost**.
 
-**[Website: results and live demo](https://openroutebench.vercel.app)** · [Results](#results) · [Quickstart](#quickstart) · [Deploy your own](#deploy-your-own-copy-on-vercel) · [How it works](#how-it-works) · [Primer](docs/PRIMER.md)
+**[Website: results and live demo](https://openroutebench.vercel.app)** · [Results](#results) · [Quickstart](#quickstart) · [Deploy your own](#deploy-your-own-copy-on-vercel) · [How it works](#how-it-works) · [5 minute quickstart](docs/QUICKSTART.md) · [Blog post](docs/BLOG.md) · [Primer](docs/PRIMER.md)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FWildTiger15%2FOpenRouteBench%2Ftree%2Fmain%2Ftypescript&project-name=openroutebench&env=LLM_API_KEY&envDescription=An%20OpenRouter%20API%20key%20(or%20any%20OpenAI%20compatible%20gateway%20key)&envLink=https%3A%2F%2Fopenrouter.ai%2Fkeys)
 
@@ -41,11 +41,13 @@ Full numbers, accuracy by difficulty and the method: [results/results.md](result
 | Three read only tools | `get_balance`, `get_recent_transactions`, `get_token_price` | [python/tools.py](python/tools.py), [typescript/tools.ts](typescript/tools.ts) |
 | Benchmark | 50 fixed prompts, retries, failover to a backup model, budget cap | [bench/](bench/) |
 | Live demo | Vercel Function plus a one page site, with rate limits and a daily spend cap | [typescript/api/ask.ts](typescript/api/ask.ts), [typescript/public/](typescript/public/) |
+| Quickstart | From zero to your first answer in 5 minutes, with fixes for common errors | [docs/QUICKSTART.md](docs/QUICKSTART.md) |
+| Blog post | A walkthrough from the first API call to the agent and the benchmark | [docs/BLOG.md](docs/BLOG.md) |
 | Primer | Gateways, tool calling, latency and wallets in plain words | [docs/PRIMER.md](docs/PRIMER.md) |
 
 ## Quickstart
 
-You need Python 3.11+ and an [OpenRouter key](https://openrouter.ai/keys) (any OpenAI compatible gateway works).
+You need Python 3.11+ and an [OpenRouter key](https://openrouter.ai/keys) (any OpenAI compatible gateway works). The [step by step quickstart](docs/QUICKSTART.md) has more detail and fixes for common errors.
 
 ```bash
 git clone https://github.com/WildTiger15/OpenRouteBench.git
@@ -183,7 +185,7 @@ python/       config.py, tools.py, agent.py (LangChain), hello.py (first raw API
 typescript/   tools.ts, agent.ts (Vercel AI SDK), limits.ts, api/ask.ts, public/index.html
 bench/        prompts.jsonl, matching.py, run_bench.py, score.py
 results/      results.md, results.csv, requests.csv, chart.png
-docs/         PRIMER.md, images/
+docs/         QUICKSTART.md, BLOG.md (draft), PRIMER.md, images/
 tests/        Python tests (tools, matching rules, benchmark runner)
 ```
 
