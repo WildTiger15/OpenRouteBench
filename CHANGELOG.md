@@ -1,5 +1,12 @@
 # Changelog
 
+## Milestone 4: the website (2026-12-03)
+
+* The website is the Vercel app at https://openroutebench.vercel.app, not a separate Render service. It shows the results table (read from results/results.csv on GitHub, best value in each column in bold), the chart, the main findings and links, above the live demo.
+* The demo keeps its safety rules: the key stays on the server, 5 questions per hour per visitor, a daily spend cap read from OpenRouter and three cheap models only. Locally the cap refused a question once the key had spent $0.59 that day, as intended.
+* python/agent.py: ask() now returns latency, tokens and cost, and the command line prints them.
+* A FastAPI site for Render was built and tested, then dropped to keep one host. It is in the git history (commits 5823e26 to f4c0c20) if it is ever needed.
+
 ## Milestone 3: the benchmark and the live demo (2026-12-03)
 
 * bench/prompts.jsonl: 50 fixed prompts (20 easy, 18 medium, 12 tricky), each with the tool call sets that count as correct.
