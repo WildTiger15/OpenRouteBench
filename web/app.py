@@ -49,12 +49,12 @@ class Question(BaseModel):
     model: str = ""
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def home():
     return FileResponse(STATIC / "index.html")
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
 
