@@ -60,3 +60,29 @@ def test_get_balance_for_known_address():
     assert result["address"] == KNOWN_ADDRESS
     assert result["network"] == "ethereum"
     assert Decimal(result["balance_eth"]) >= 0
+
+
+# ---- get_recent_transactions ----
+
+@pytest.mark.network
+def test_get_recent_transactions_returns_requested_count():
+    result = tools.get_recent_transactions(KNOWN_ADDRESS, limit=3)
+    transactions = result["transactions"]
+    assert len(transactions) == 3
+    for tx in transactions:
+        assert tx["hash"].startswith("0x")
+        assert Decimal(tx["value_eth"]) >= 0
+    # Newest first.
+    times = [tx["time"] for tx in transactions]
+    assert times == sorted(times, reverse=True)
+
+
+@pytest.mark.network
+def test_get_recent_transactions_caps_limit_at_ten():
+    result = tools.get_recent_transactions(KNOWN_ADDRESS, limit=500)
+    assert len(result["transactions"]) == tools.MAX_TRANSACTIONS
+
+
+def test_get_recent_transactions_rejects_bad_address():
+    with pytest.raises(tools.ToolError):
+        tools.get_recent_transactions("0x123")
