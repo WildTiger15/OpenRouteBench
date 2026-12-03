@@ -1,0 +1,5 @@
+model,prompts,answered_by_model,accuracy_pct,accuracy_easy_pct,accuracy_medium_pct,accuracy_tricky_pct,median_latency_s,p95_latency_s,median_first_call_s,cost_per_1000_usd,avg_tokens_in,avg_tokens_out,cut_off_count,error_rate_pct,failover_rate_pct,providers
+deepseek/deepseek-v4-flash,50,50,96.0,100.0,94.4,91.7,2.42,7.44,1.66,0.1172,1426,214,0,0.0,0.0,"DeepInfra, Relace, StreamLake, Venice"
+qwen/qwen3.6-plus,50,50,96.0,100.0,100.0,83.3,10.92,24.97,6.35,1.6936,1372,640,1,0.0,0.0,Alibaba
+moonshotai/kimi-k2.6,50,50,96.0,100.0,100.0,83.3,7.87,20.55,3.78,1.3671,794,305,1,0.0,0.0,"Chutes, CoreWeave, Crusoe, DeepInfra, Inceptron, Moonshot AI, SiliconFlow"
+z-ai/glm-5.3,50,50,96.0,100.0,94.4,91.7,1.93,4.42,0.94,0.7782,1031,213,0,0.0,0.0,"Cloudflare, Cohere, Decart, Friendli, Inceptron, InferenceNet, Makora, Modal, ModelRun, Pearl Research, Relace, River, Tenstorrent, Together, Wafer"
