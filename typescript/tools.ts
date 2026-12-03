@@ -19,6 +19,11 @@ const TIMEOUT_MS = 15_000;
 export const MAX_TRANSACTIONS = 10;
 const WEI_PER_ETH = 10n ** 18n;
 
+// CoinGecko's free API allows only a few quick calls before it answers
+// 429 Too Many Requests. Prices barely move in a minute, so we reuse them.
+const PRICE_CACHE_MS = 60_000;
+const priceCache = new Map<string, { fetchedAt: number; price: number }>();
+
 // An Ethereum address is "0x" followed by exactly 40 hexadecimal characters.
 const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 
@@ -67,6 +72,9 @@ async function fetchJson(url: string, what: string, init?: RequestInit): Promise
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (error) {
     throw new ToolError(`Could not reach the ${what}: ${error}`);
+  }
+  if (response.status === 429) {
+    throw new ToolError(`The ${what} is busy (rate limited). Try again in a minute.`);
   }
   if (!response.ok) {
     throw new ToolError(`Could not reach the ${what}: HTTP ${response.status}`);
@@ -126,11 +134,18 @@ export async function getTokenPrice(symbol: string) {
     throw new ToolError(`'${symbol}' is not supported. Supported symbols: ${supported}.`);
   }
 
+  // Reuse a recent price if we have one.
+  const cached = priceCache.get(symbol);
+  if (cached && Date.now() - cached.fetchedAt < PRICE_CACHE_MS) {
+    return { symbol, price_usd: cached.price, source: "CoinGecko" };
+  }
+
   const url = `${PRICE_URL}?ids=${coinId}&vs_currencies=usd`;
   const data = await fetchJson(url, "price service");
   const price = data[coinId]?.usd;
   if (price === undefined) {
     throw new ToolError(`The price service did not return a price for ${symbol}.`);
   }
+  priceCache.set(symbol, { fetchedAt: Date.now(), price });
   return { symbol, price_usd: price, source: "CoinGecko" };
 }
