@@ -18,7 +18,7 @@ import { generateText, isStepCount, tool } from "ai";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-import * as tools from "./tools.ts";
+import * as tools from "./tools.js"; // tsx and Vercel both map .js to the .ts file
 
 // Load ../.env (the project root), so both agents share one config file.
 dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)), quiet: true });
@@ -89,12 +89,13 @@ function makeModel(modelName: string) {
   if (!apiKey) {
     throw new Error("LLM_API_KEY is not set. Copy .env.example to .env and add your key.");
   }
-  const gateway = createOpenAICompatible({ name: "gateway", baseURL: BASE_URL, apiKey });
+  const gateway = createOpenAICompatible({ name: "gateway", baseURL: BASE_URL, apiKey, includeUsage: true });
   return gateway(modelName);
 }
 
-/** Answer one question. Returns the answer and every tool call made. */
+/** Answer one question. Returns the answer, every tool call made, and usage. */
 export async function ask(question: string, modelName = DEFAULT_MODEL) {
+  const start = performance.now();
   // generateText runs the whole loop for us: model, tool calls, tool results,
   // model again, until the model answers in text or MAX_STEPS is reached.
   const result = await generateText({
@@ -110,7 +111,20 @@ export async function ask(question: string, modelName = DEFAULT_MODEL) {
   const toolCalls = result.steps.flatMap((step) =>
     step.toolCalls.map((call) => ({ name: call.toolName, args: call.input })),
   );
-  return { answer: result.text, toolCalls };
+  // OpenRouter reports what it charged for each model call in the raw usage.
+  const costUsd = result.steps.reduce((sum, step) => {
+    const raw = step.usage.raw as { cost?: number } | undefined;
+    return sum + (raw?.cost ?? 0);
+  }, 0);
+
+  return {
+    answer: result.text,
+    toolCalls,
+    latencyMs: Math.round(performance.now() - start),
+    tokensIn: result.totalUsage.inputTokens ?? 0,
+    tokensOut: result.totalUsage.outputTokens ?? 0,
+    costUsd,
+  };
 }
 
 async function main() {

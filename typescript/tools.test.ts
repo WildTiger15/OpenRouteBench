@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as tools from "./tools.ts";
+import * as tools from "./tools.js";
 
 // vitalik.eth, a well known public address with a long history.
 const KNOWN_ADDRESS = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
