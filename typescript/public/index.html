@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenRouteBench: wallet agent demo</title>
-  <meta name="description" content="Ask a tool calling AI agent about any public Ethereum wallet. Built with the Vercel AI SDK on open weight models through OpenRouter.">
+  <title>OpenRouteBench: one tool calling agent, four open weight models</title>
+  <meta name="description" content="The same tool calling agent on DeepSeek, Qwen, Kimi and GLM through OpenRouter, measured on accuracy, latency and cost, plus a live demo built with the Vercel AI SDK.">
   <style>
     :root {
       --bg: #ffffff; --panel: #f6f7f9; --border: #e3e5e8;
@@ -23,8 +23,20 @@
       margin: 0; background: var(--bg); color: var(--text);
       font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
-    main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
-    h1 { font-size: 28px; margin: 0 0 6px; }
+    main { max-width: 860px; margin: 0 auto; padding: 40px 20px 60px; }
+    h1 { font-size: 32px; margin: 0 0 8px; }
+    h2 { font-size: 22px; margin: 40px 0 8px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 15px; margin: 0 0 8px; }
+    .muted { color: var(--muted); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; }
+    th, td { padding: 9px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
+    th:first-child, td:first-child { text-align: left; }
+    th { font-weight: 600; background: var(--panel); }
+    tr:last-child td { border-bottom: 0; }
+    td.best { font-weight: 700; }
+    .chart { width: 100%; height: auto; margin-top: 16px; border-radius: 8px; background: #ffffff; }
+    .findings li { margin: 6px 0; }
     .lead { color: var(--muted); margin: 0 0 28px; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
     label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
@@ -65,10 +77,47 @@
 </head>
 <body>
 <main>
-  <h1>Ask about any Ethereum wallet</h1>
+  <h1>OpenRouteBench</h1>
   <p class="lead">
-    An AI agent that reads public blockchain data by calling tools. Same code, any open weight model:
-    pick one below. Read only: it never asks for keys and never sends transactions.
+    One tool calling agent, any open weight model, measured honestly. The same agent reads public
+    Ethereum wallet data on DeepSeek, Qwen, Kimi and GLM through OpenRouter, with templates for
+    LangChain (Python) and the Vercel AI SDK (TypeScript).
+  </p>
+  <nav>
+    <a href="#results">Results</a>
+    <a href="#demo">Try it</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench">GitHub repo</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench#quickstart">Quickstart</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench/blob/main/results/results.md">Full method</a>
+  </nav>
+
+  <h2 id="results">Results</h2>
+  <p class="muted" id="run-info">Loading the latest results from GitHub...</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Model</th><th>Tool call accuracy</th><th>Median latency</th>
+          <th>p95 latency</th><th>Cost per 1,000 requests</th><th>Failovers</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+  </div>
+  <img class="chart" alt="Bar charts of tool call accuracy, median latency and cost per 1,000 requests for each model"
+       src="https://raw.githubusercontent.com/WildTiger15/OpenRouteBench/main/results/chart.png">
+  <ul class="findings">
+    <li><strong>Accuracy is a tie.</strong> Every model got 48 of 50 prompts right, so speed and cost decide.</li>
+    <li><strong>GLM 5.3 is the fastest</strong> at the median and at p95.</li>
+    <li><strong>DeepSeek V4 Flash is the cheapest</strong>, about 14x cheaper per request than Qwen.</li>
+    <li><strong>The misses cluster on the same traps:</strong> an ENS name instead of an address, a transaction hash posing as an address, and fetching data nobody asked for.</li>
+  </ul>
+  <p class="muted">50 prompts and one run per model is a small test, so a gap of a few points is noise.</p>
+
+  <h2 id="demo">Ask about any Ethereum wallet</h2>
+  <p class="lead">
+    The agent picks a tool, reads real public data and answers. Pick a model below.
+    Read only: it never asks for keys and never sends transactions.
   </p>
 
   <form class="card" id="form">
@@ -119,6 +168,63 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+
+  // ---- Results table, read from the committed results/results.csv on GitHub ----
+
+  const RAW = "https://raw.githubusercontent.com/WildTiger15/OpenRouteBench/main/results/";
+
+  // Split CSV text into rows of fields, handling quoted fields with commas.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else field += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); rows.push(row); row = []; field = "";
+      } else field += c;
+    }
+    if (field || row.length) { row.push(field); rows.push(row); }
+    const [header, ...data] = rows.filter((r) => r.length > 1);
+    return data.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])));
+  }
+
+  fetch(RAW + "results.csv")
+    .then((r) => { if (!r.ok) throw new Error(); return r.text(); })
+    .then((text) => {
+      const rows = parseCsv(text);
+      const lowest = (key) => Math.min(...rows.map((row) => Number(row[key])));
+      const fastest = lowest("median_latency_s");
+      const fastestP95 = lowest("p95_latency_s");
+      const cheapest = lowest("cost_per_1000_usd");
+
+      const body = document.getElementById("results-body");
+      for (const row of rows) {
+        const tr = el("tr");
+        const cell = (text, isBest) => tr.append(el("td", isBest ? "best" : "", text));
+        cell(row.model);
+        cell(`${Number(row.accuracy_pct).toFixed(0)}%`);
+        cell(`${row.median_latency_s} s`, Number(row.median_latency_s) === fastest);
+        cell(`${row.p95_latency_s} s`, Number(row.p95_latency_s) === fastestP95);
+        cell(`$${Number(row.cost_per_1000_usd).toFixed(2)}`, Number(row.cost_per_1000_usd) === cheapest);
+        cell(`${Number(row.failover_rate_pct).toFixed(0)}%`);
+        body.append(tr);
+      }
+      document.getElementById("run-info").textContent =
+        `${rows[0].prompts} prompts on each of ${rows.length} models, through OpenRouter. Best in each column is bold.`;
+    })
+    .catch(() => {
+      document.getElementById("run-info").textContent =
+        "Could not load the results. See results/results.md on GitHub.";
+    });
+
+  // ---- Demo ----
 
   // Used only if the server cannot be reached; the server's list wins when it loads.
   const DEFAULT_MODELS = ["deepseek/deepseek-v4-flash", "z-ai/glm-5.3", "qwen/qwen3.6-plus"];
