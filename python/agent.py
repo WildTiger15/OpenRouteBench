@@ -11,6 +11,7 @@ Run from the project root:
 import argparse
 import json
 import sys
+import time
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
@@ -69,26 +70,46 @@ def run_tool(tool_call):
 
 
 def ask(question, model_name=None):
-    """Answer one question. Returns the answer and every tool call made."""
+    """Answer one question.
+
+    Returns the answer, every tool call made, and what the question cost:
+    latency in milliseconds, tokens in and out, and the cost in US dollars
+    that the gateway reported (0 if it does not report one).
+    """
     model = make_model(model_name).bind_tools(TOOLS)
     messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(question)]
-    tool_calls_made = []
+    result = {"answer": "Sorry, I could not finish in time.", "tool_calls": [],
+              "latency_ms": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
+    started = time.perf_counter()
 
     for _ in range(MAX_STEPS):
         reply = model.invoke(messages)
         messages.append(reply)
+        add_usage(result, reply)
 
         # No tool calls means the model has written its final answer.
         if not reply.tool_calls:
-            return {"answer": reply.content, "tool_calls": tool_calls_made}
+            result["answer"] = reply.content
+            break
 
         # Run each requested tool and send the result back to the model.
         for call in reply.tool_calls:
-            result = run_tool(call)
-            tool_calls_made.append({"name": call["name"], "args": call["args"]})
-            messages.append(ToolMessage(json.dumps(result), tool_call_id=call["id"]))
+            output = run_tool(call)
+            result["tool_calls"].append({"name": call["name"], "args": call["args"]})
+            messages.append(ToolMessage(json.dumps(output), tool_call_id=call["id"]))
 
-    return {"answer": "Sorry, I could not finish in time.", "tool_calls": tool_calls_made}
+    result["latency_ms"] = round((time.perf_counter() - started) * 1000)
+    return result
+
+
+def add_usage(result, reply):
+    """Add one model reply's tokens and cost to the running totals."""
+    usage = reply.usage_metadata or {}
+    result["tokens_in"] += usage.get("input_tokens", 0)
+    result["tokens_out"] += usage.get("output_tokens", 0)
+    # OpenRouter puts the real charge in the raw usage block as "cost".
+    raw = reply.response_metadata.get("token_usage") or {}
+    result["cost_usd"] += float(raw.get("cost") or 0)
 
 
 def main():
@@ -104,6 +125,9 @@ def main():
     for call in result["tool_calls"]:
         print(f"Tool:   {call['name']}({json.dumps(call['args'])})")
     print(f"Answer: {result['answer']}")
+    print(f"Took {result['latency_ms'] / 1000:.2f} s, "
+          f"{result['tokens_in']} tokens in, {result['tokens_out']} out, "
+          f"cost ${result['cost_usd']:.6f}")
 
 
 if __name__ == "__main__":
