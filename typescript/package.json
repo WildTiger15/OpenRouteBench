@@ -7,8 +7,8 @@
   "scripts": {
     "agent": "tsx agent.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tools.test.ts",
-    "test:offline": "cross-env SKIP_NETWORK=1 tsx --test tools.test.ts"
+    "test": "tsx --test tools.test.ts limits.test.ts",
+    "test:offline": "cross-env SKIP_NETWORK=1 tsx --test tools.test.ts limits.test.ts"
   },
   "engines": {
     "node": ">=20"
