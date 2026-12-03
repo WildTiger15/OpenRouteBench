@@ -2,7 +2,7 @@
 
 A small open source starter kit and public benchmark for tool calling agents on open weight models.
 
-**Status:** work in progress. Milestone 0 (setup) is underway. See [CHANGELOG.md](CHANGELOG.md).
+**Status:** work in progress. The Python agent works (milestone 1). See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it will include
 
@@ -17,6 +17,32 @@ A small open source starter kit and public benchmark for tool calling agents on 
 cp .env.example .env          # then put your key in .env
 pip install -r requirements.txt
 python python/hello.py
+```
+
+## Ask the agent
+
+```bash
+python python/agent.py "What is the balance of 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045?"
+python python/agent.py --model qwen/qwen3.6-plus "What were the last 3 transactions of 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045?"
+```
+
+The agent prints which tool it called and the answer. To use another model, pass `--model` or set `LLM_MODEL`. To use another gateway, set `LLM_BASE_URL` and `LLM_API_KEY`.
+
+## Data sources (all free, read only, no key needed)
+
+| Tool | What it reads | Source |
+|------|---------------|--------|
+| `get_balance` | ETH balance of an address | [PublicNode](https://ethereum-rpc.publicnode.com) Ethereum mainnet JSON RPC (`eth_getBalance`). Override with `ETH_RPC_URL`. |
+| `get_recent_transactions` | Latest transactions of an address | [Blockscout](https://eth.blockscout.com) explorer API |
+| `get_token_price` | USD price of ETH, BTC, USDC and a few others | [CoinGecko](https://www.coingecko.com) public API |
+
+The tools never ask for, store or use a private key or seed phrase, and never send a transaction.
+
+## Run the tests
+
+```bash
+pytest                    # everything, including calls to the public APIs
+pytest -m "not network"   # offline tests only
 ```
 
 ## Background
