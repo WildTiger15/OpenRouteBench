@@ -15,6 +15,7 @@ Data sources (all free, no key needed):
 
 import os
 import re
+import time
 from decimal import Decimal
 
 import httpx
@@ -37,6 +38,11 @@ COINGECKO_IDS = {
 }
 
 MAX_TRANSACTIONS = 10
+
+# CoinGecko's free API allows only a few quick calls before it answers
+# 429 Too Many Requests. Prices barely move in a minute, so we reuse them.
+PRICE_CACHE_SECONDS = 60
+_price_cache = {}  # symbol -> (time fetched, price)
 
 TIMEOUT_SECONDS = 15
 WEI_PER_ETH = Decimal(10) ** 18
@@ -147,9 +153,16 @@ def get_token_price(symbol: str) -> dict:
         supported = ", ".join(COINGECKO_IDS)
         raise ToolError(f"'{symbol}' is not supported. Supported symbols: {supported}.")
 
+    # Reuse a recent price if we have one.
+    cached = _price_cache.get(symbol)
+    if cached and time.monotonic() - cached[0] < PRICE_CACHE_SECONDS:
+        return {"symbol": symbol, "price_usd": cached[1], "source": "CoinGecko"}
+
     params = {"ids": coin_id, "vs_currencies": "usd"}
     try:
         response = httpx.get(PRICE_URL, params=params, timeout=TIMEOUT_SECONDS)
+        if response.status_code == 429:
+            raise ToolError("The price service is busy (rate limited). Try again in a minute.")
         response.raise_for_status()
         price = response.json()[coin_id]["usd"]
     except httpx.HTTPError as error:
@@ -157,4 +170,5 @@ def get_token_price(symbol: str) -> dict:
     except KeyError as error:
         raise ToolError(f"The price service did not return a price for {symbol}.") from error
 
+    _price_cache[symbol] = (time.monotonic(), price)
     return {"symbol": symbol, "price_usd": price, "source": "CoinGecko"}

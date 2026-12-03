@@ -100,3 +100,17 @@ def test_get_token_price_for_eth_is_positive():
     result = tools.get_token_price(" eth ")
     assert result["symbol"] == "ETH"
     assert result["price_usd"] > 0
+
+
+def test_get_token_price_uses_cache_within_a_minute(monkeypatch):
+    # Pretend ETH was fetched just now; no network call should happen.
+    monkeypatch.setitem(tools._price_cache, "ETH", (tools.time.monotonic(), 1234.5))
+    monkeypatch.setattr(tools.httpx, "get", lambda *a, **k: pytest.fail("called the API"))
+    assert tools.get_token_price("eth")["price_usd"] == 1234.5
+
+
+def test_get_token_price_explains_rate_limit(monkeypatch):
+    monkeypatch.setattr(tools, "_price_cache", {})
+    monkeypatch.setattr(tools.httpx, "get", lambda *a, **k: tools.httpx.Response(429))
+    with pytest.raises(tools.ToolError, match="rate limited"):
+        tools.get_token_price("BTC")
