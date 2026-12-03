@@ -120,15 +120,31 @@
     return node;
   }
 
+  // Used only if the server cannot be reached; the server's list wins when it loads.
+  const DEFAULT_MODELS = ["deepseek/deepseek-v4-flash", "z-ai/glm-5.3", "qwen/qwen3.6-plus"];
+
+  function showModels(models) {
+    modelSelect.replaceChildren(...models.map((m) => el("option", "", m)));
+  }
+
   // Fill the model list from the server, so the page and the allowlist never disagree.
   fetch("/api/ask")
-    .then((r) => r.json())
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
     .then((config) => {
-      modelSelect.replaceChildren(...config.models.map((m) => el("option", "", m)));
+      showModels(config.models);
       document.getElementById("limits").textContent =
         `Each visitor can ask ${config.questionsPerHour} questions per hour.`;
     })
-    .catch(() => modelSelect.replaceChildren(el("option", "", "Could not load models")));
+    .catch(() => {
+      // Opened as a plain file, or on a protected preview link: the API is not here.
+      showModels(DEFAULT_MODELS);
+      result.replaceChildren(el("div", "error",
+        "The demo server is not reachable from this page. Open https://openroutebench.vercel.app, " +
+        "or run it locally with: cd typescript, then npm run dev."));
+    });
 
   // Example buttons fill in the question.
   document.querySelectorAll(".examples button").forEach((button) => {
