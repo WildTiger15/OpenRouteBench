@@ -4,7 +4,7 @@
 
 OpenRouteBench is a small open source starter kit and public benchmark. It runs the same AI agent (one that reads public Ethereum wallet data by calling tools) on any OpenAI compatible gateway, with templates for **LangChain (Python)** and the **Vercel AI SDK (TypeScript)**, and benchmarks four open weight model families through OpenRouter on **tool call accuracy, latency and cost**.
 
-**[Try the live demo](https://openroutebench.vercel.app)** · [Results](#results) · [Quickstart](#quickstart) · [Deploy your own](#deploy-your-own-copy-on-vercel) · [How it works](#how-it-works) · [Primer](docs/PRIMER.md)
+**[Website: results and live demo](https://openroutebench.vercel.app)** · [Results](#results) · [Quickstart](#quickstart) · [Deploy your own](#deploy-your-own-copy-on-vercel) · [How it works](#how-it-works) · [Primer](docs/PRIMER.md)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FWildTiger15%2FOpenRouteBench%2Ftree%2Fmain%2Ftypescript&project-name=openroutebench&env=LLM_API_KEY&envDescription=An%20OpenRouter%20API%20key%20(or%20any%20OpenAI%20compatible%20gateway%20key)&envLink=https%3A%2F%2Fopenrouter.ai%2Fkeys)
 
