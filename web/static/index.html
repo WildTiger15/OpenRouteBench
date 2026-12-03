@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRouteBench: one tool calling agent, four open weight models</title>
+  <meta name="description" content="A starter kit and public benchmark: the same tool calling agent on DeepSeek, Qwen, Kimi and GLM through OpenRouter, measured on accuracy, latency and cost.">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <h1>OpenRouteBench</h1>
+  <p class="lead">
+    One tool calling agent, any open weight model, measured honestly. The same agent reads public
+    Ethereum wallet data on DeepSeek, Qwen, Kimi and GLM through OpenRouter, with templates for
+    LangChain (Python) and the Vercel AI SDK (TypeScript).
+  </p>
+  <nav>
+    <a href="#results">Results</a>
+    <a href="#demo">Try it</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench">GitHub repo</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench#quickstart">Quickstart</a>
+    <a href="https://github.com/WildTiger15/OpenRouteBench/blob/main/results/results.md">Full method</a>
+  </nav>
+
+  <h2 id="results">Results</h2>
+  <p class="muted" id="run-info">Loading the latest run...</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Model</th><th>Tool call accuracy</th><th>Median latency</th>
+          <th>p95 latency</th><th>Cost per 1,000 requests</th><th>Failovers</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+  </div>
+  <img class="chart" src="/results/chart.png" alt="Bar charts of tool call accuracy, median latency and cost per 1,000 requests for each model">
+
+  <ul class="findings">
+    <li><strong>Accuracy is a tie.</strong> Every model got 48 of 50 prompts right, so speed and cost decide.</li>
+    <li><strong>GLM 5.3 is the fastest</strong> at the median and at p95.</li>
+    <li><strong>DeepSeek V4 Flash is the cheapest</strong>, about 14x cheaper per request than Qwen.</li>
+    <li><strong>The misses cluster on the same traps:</strong> an ENS name instead of an address, a transaction hash posing as an address, and fetching data nobody asked for.</li>
+  </ul>
+  <p class="muted">50 prompts and one run per model is a small test, so a gap of a few points is noise.</p>
+
+  <h2 id="demo">Try it</h2>
+  <p class="muted">
+    Ask about any public Ethereum wallet. The agent picks a tool, reads real data and answers.
+    Read only: it never asks for keys and never sends transactions.
+  </p>
+
+  <form class="card" id="form">
+    <label for="address">Wallet address <span class="hint">(optional, public 0x address)</span></label>
+    <input id="address" autocomplete="off" spellcheck="false"
+           value="0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045">
+
+    <label for="question">Question</label>
+    <textarea id="question" maxlength="300">What is the balance of this wallet?</textarea>
+    <div class="examples" aria-label="Example questions">
+      <button type="button">What is the balance of this wallet?</button>
+      <button type="button">What were its last 3 transactions?</button>
+      <button type="button">What is the balance in US dollars?</button>
+      <button type="button">What is the price of ETH?</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="model">Model</label>
+        <select id="model"><option>Loading models...</option></select>
+      </div>
+      <button class="ask" id="ask" type="submit">Ask</button>
+    </div>
+
+    <div id="result" aria-live="polite"></div>
+  </form>
+  <p class="muted" id="limits"></p>
+
+  <footer>
+    Built with FastAPI, LangChain and <a href="https://openrouter.ai">OpenRouter</a>, hosted on Render's free tier,
+    so the first visit after a quiet spell can take up to a minute while the server wakes up.
+    Code, benchmark and docs: <a href="https://github.com/WildTiger15/OpenRouteBench">OpenRouteBench on GitHub</a>. MIT license.
+  </footer>
+</main>
+
+<script>
+  // Make an element with text. Data and model output are always set as text, never HTML.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // ---- Results table, straight from results/results.csv ----
+
+  fetch("/api/results")
+    .then((r) => r.json())
+    .then((data) => {
+      const rows = data.models;
+      const best = (key, pick) => pick(...rows.map((row) => Number(row[key])));
+      const fastest = best("median_latency_s", Math.min);
+      const fastestP95 = best("p95_latency_s", Math.min);
+      const cheapest = best("cost_per_1000_usd", Math.min);
+
+      const body = document.getElementById("results-body");
+      for (const row of rows) {
+        const tr = el("tr");
+        const cell = (text, isBest) => tr.append(el("td", isBest ? "best" : "", text));
+        cell(row.model);
+        cell(`${Number(row.accuracy_pct).toFixed(0)}%`);
+        cell(`${row.median_latency_s} s`, Number(row.median_latency_s) === fastest);
+        cell(`${row.p95_latency_s} s`, Number(row.p95_latency_s) === fastestP95);
+        cell(`$${Number(row.cost_per_1000_usd).toFixed(2)}`, Number(row.cost_per_1000_usd) === cheapest);
+        cell(`${Number(row.failover_rate_pct).toFixed(0)}%`);
+        body.append(tr);
+      }
+      const prompts = rows[0] ? rows[0].prompts : "?";
+      document.getElementById("run-info").textContent =
+        `Run ${data.run_date}: ${prompts} prompts on each of ${rows.length} models. Best in each column is bold.`;
+    })
+    .catch(() => {
+      document.getElementById("run-info").textContent = "Could not load the results. See results/results.md on GitHub.";
+    });
+
+  // ---- Demo ----
+
+  const form = document.getElementById("form");
+  const addressInput = document.getElementById("address");
+  const questionInput = document.getElementById("question");
+  const modelSelect = document.getElementById("model");
+  const askButton = document.getElementById("ask");
+  const result = document.getElementById("result");
+
+  fetch("/ask")
+    .then((r) => r.json())
+    .then((config) => {
+      modelSelect.replaceChildren(...config.models.map((m) => el("option", "", m)));
+      document.getElementById("limits").textContent =
+        `Each visitor can ask ${config.questionsPerHour} questions per hour, and the demo has a small daily budget.`;
+    })
+    .catch(() => {
+      result.replaceChildren(el("div", "error", "The demo server is not reachable right now. Please try again soon."));
+    });
+
+  document.querySelectorAll(".examples button").forEach((button) => {
+    button.addEventListener("click", () => {
+      questionInput.value = button.textContent;
+      questionInput.focus();
+    });
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    askButton.disabled = true;
+    askButton.textContent = "Thinking...";
+    result.replaceChildren();
+
+    try {
+      const response = await fetch("/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          question: questionInput.value,
+          address: addressInput.value,
+          model: modelSelect.value,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      showAnswer(data);
+    } catch (error) {
+      result.replaceChildren(el("div", "error", error.message));
+    } finally {
+      askButton.disabled = false;
+      askButton.textContent = "Ask";
+    }
+  });
+
+  function showAnswer(data) {
+    // Models often use **bold**; show it as plain text without the stars.
+    const answer = el("p", "answer", data.answer.replace(/\*\*/g, ""));
+
+    const tools = el("div", "tools");
+    if (data.toolCalls.length === 0) tools.append(el("span", "tool", "no tool called"));
+    for (const call of data.toolCalls) {
+      tools.append(el("span", "tool", `${call.name}(${JSON.stringify(call.args)})`));
+    }
+
+    const stats = el("div", "stats");
+    const stat = (label, value) => {
+      const item = el("span", "", `${label} `);
+      item.append(el("strong", "", value));
+      return item;
+    };
+    stats.append(
+      stat("Model", data.model),
+      stat("Latency", `${(data.latencyMs / 1000).toFixed(2)} s`),
+      stat("Cost", `$${data.costUsd.toFixed(6)}`),
+      stat("Tokens", `${data.tokensIn} in, ${data.tokensOut} out`),
+    );
+
+    result.replaceChildren(answer, tools, stats);
+  }
+</script>
+</body>
+</html>
