@@ -86,3 +86,17 @@ def test_get_recent_transactions_caps_limit_at_ten():
 def test_get_recent_transactions_rejects_bad_address():
     with pytest.raises(tools.ToolError):
         tools.get_recent_transactions("0x123")
+
+
+# ---- get_token_price ----
+
+def test_get_token_price_rejects_unknown_symbol():
+    with pytest.raises(tools.ToolError, match="not supported"):
+        tools.get_token_price("NOTACOIN")
+
+
+@pytest.mark.network
+def test_get_token_price_for_eth_is_positive():
+    result = tools.get_token_price(" eth ")
+    assert result["symbol"] == "ETH"
+    assert result["price_usd"] > 0
