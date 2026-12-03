@@ -7,11 +7,16 @@ this same request for you.
 Run from the project root:  python python/hello.py
 """
 
+import sys
 import time
 
 import httpx
 
 import config
+
+# Windows consoles default to cp1252, which cannot print emoji or non Latin
+# text that models often reply with. Force UTF-8 so printing never crashes.
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 def say_hello():
