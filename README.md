@@ -46,6 +46,16 @@ LLM_MODEL=qwen/qwen3.6-plus npm run agent -- "What is the balance of 0xd8dA6BF26
 
 It uses `@ai-sdk/openai-compatible`, so any OpenAI compatible gateway works here too.
 
+## Run the benchmark
+
+```bash
+python bench/run_bench.py --limit 2   # smoke test: 2 prompts, about 1 cent
+python bench/run_bench.py             # all 50 prompts on 4 models, stops at $2
+python bench/score.py                 # writes results/results.md, results.csv, chart.png
+```
+
+`run_bench.py` sends each of the 50 prompts in [bench/prompts.jsonl](bench/prompts.jsonl) to each model with the agent's exact prompt and tools, and records which tools it called, the latency, the tokens and the cost. Tool results are mocked, so the numbers measure the model and the gateway, not the blockchain APIs. A failed call is retried once, then the question fails over to a backup model and is logged as a failover. See [results/results.md](results/results.md) for the latest numbers and how they were measured.
+
 ## Data sources (all free, read only, no key needed)
 
 | Tool | What it reads | Source |
