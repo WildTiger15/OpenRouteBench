@@ -77,7 +77,7 @@ REQUEST_TIMEOUT_SECONDS = 90
 CSV_COLUMNS = [
     "run_date", "prompt_id", "level", "model", "served_by", "failover", "retries",
     "error", "correct", "tool_calls", "model_calls", "latency_s", "first_call_latency_s",
-    "tokens_in", "tokens_out", "cost_usd", "providers", "finish_reason",
+    "tokens_in", "tokens_out", "cost_usd", "providers", "finish_reason", "cut_off",
 ]
 
 
@@ -86,6 +86,14 @@ class ModelCallFailed(Exception):
 
 
 # ---- mocked tools: same input checks as the real tools, fixed fake data ----
+
+# Realistic fixed prices. A flat fake price (say $1000 for every coin) made
+# careful models distrust "USDC = $1000" and call the tool again, which
+# punished them for noticing bad data.
+MOCK_PRICES_USD = {
+    "ETH": 1650.0, "BTC": 59000.0, "USDC": 1.0, "USDT": 1.0,
+    "DAI": 1.0, "SOL": 140.0, "LINK": 12.0, "UNI": 7.5,
+}
 
 def mock_tool(name, args):
     """Return a fixed result for a tool call, with the real tools' input checks."""
@@ -110,7 +118,7 @@ def mock_tool(name, args):
             if symbol not in tools.COINGECKO_IDS:
                 supported = ", ".join(tools.COINGECKO_IDS)
                 raise tools.ToolError(f"'{symbol}' is not supported. Supported symbols: {supported}.")
-            return {"symbol": symbol, "price_usd": 1000.0, "source": "CoinGecko"}
+            return {"symbol": symbol, "price_usd": MOCK_PRICES_USD[symbol], "source": "CoinGecko"}
         return {"error": f"Unknown tool {name}"}
     except (tools.ToolError, ValueError, TypeError) as error:
         return {"error": str(error)}
@@ -216,11 +224,16 @@ def run_one(client, model, prompt):
             row["error"] = f"primary: {primary_error} | backup: {backup_error}"[:500]
             row.update(correct="", tool_calls="", model_calls=0, latency_s="",
                        first_call_latency_s="", tokens_in=0, tokens_out=0, cost_usd=0.0,
-                       providers="", finish_reason="", retries="")
+                       providers="", finish_reason="", retries="", cut_off="")
             return row
 
+    # A reply cut off by the output cap before calling any tool never made a
+    # decision, so it is wrong, even where "no tool" was the expected answer.
+    cut_off = stats["finish_reason"] == "length" and not stats["tool_calls"]
+    correct = False if cut_off else matching.is_correct(stats["tool_calls"], prompt["expected"])
     row.update(
-        correct=matching.is_correct(stats["tool_calls"], prompt["expected"]),
+        correct=correct,
+        cut_off=cut_off,
         tool_calls=json.dumps(stats["tool_calls"]),
         model_calls=stats["model_calls"],
         latency_s=round(stats["latency_s"], 3),

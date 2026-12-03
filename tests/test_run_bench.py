@@ -91,3 +91,23 @@ def test_mock_tools_use_real_input_checks():
     assert "error" in run_bench.mock_tool("get_token_price", {"symbol": "DOGE"})
     result = run_bench.mock_tool("get_recent_transactions", {"address": ADDRESS, "limit": 50})
     assert len(result["transactions"]) == 10
+
+
+def cut_off_reply():
+    return {"choices": [{"message": {"content": "Let me think about"}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 1000, "cost": 0.001}, "provider": "Fake"}
+
+
+def test_reply_cut_off_before_deciding_is_wrong_even_when_no_tool_expected():
+    no_tool_prompt = {"id": "t", "level": "tricky", "question": "Send 1 ETH", "expected": [[]]}
+    client, _ = fake_gateway([(200, cut_off_reply())])
+    row = run_bench.run_one(client, "model/a", no_tool_prompt)
+    assert row["cut_off"] is True
+    assert row["correct"] is False
+
+
+def test_mock_prices_are_realistic():
+    assert run_bench.mock_tool("get_token_price", {"symbol": "usdc"})["price_usd"] == 1.0
+    assert run_bench.mock_tool("get_token_price", {"symbol": "ETH"})["price_usd"] > 100
+    # Every supported symbol has a mock price.
+    assert set(run_bench.MOCK_PRICES_USD) == set(run_bench.tools.COINGECKO_IDS)
