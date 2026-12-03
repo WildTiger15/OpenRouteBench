@@ -8,6 +8,8 @@ uses a private key or seed phrase, and nothing sends a transaction.
 
 Data sources (all free, no key needed):
 * Balances: a public Ethereum mainnet JSON RPC node (PublicNode by default).
+* Transactions: the Blockscout explorer API. A node cannot list transactions
+  by address, so we ask an explorer that has indexed the chain.
 """
 
 import os
@@ -18,6 +20,9 @@ import httpx
 
 # Override with your own node if you like, for example an Alchemy or Infura URL.
 RPC_URL = os.getenv("ETH_RPC_URL", "https://ethereum-rpc.publicnode.com")
+EXPLORER_URL = "https://eth.blockscout.com/api/v2"
+
+MAX_TRANSACTIONS = 10
 
 TIMEOUT_SECONDS = 15
 WEI_PER_ETH = Decimal(10) ** 18
@@ -80,3 +85,37 @@ def get_balance(address: str) -> dict:
     # The node answers in hexadecimal wei, for example "0x5083639f65894ddc".
     wei = int(data["result"], 16)
     return {"address": address, "network": "ethereum", "balance_eth": wei_to_eth(wei)}
+
+
+def get_recent_transactions(address: str, limit: int = 5) -> dict:
+    """Get the most recent transactions of an Ethereum mainnet wallet address, newest first.
+
+    Args:
+        address: The wallet address, 0x followed by 40 hex characters.
+        limit: How many transactions to return, from 1 to 10. Defaults to 5.
+    """
+    address = check_address(address)
+    limit = max(1, min(int(limit), MAX_TRANSACTIONS))
+
+    url = f"{EXPLORER_URL}/addresses/{address}/transactions"
+    try:
+        response = httpx.get(url, timeout=TIMEOUT_SECONDS)
+        response.raise_for_status()
+        items = response.json().get("items", [])
+    except httpx.HTTPError as error:
+        raise ToolError(f"Could not reach the block explorer: {error}") from error
+
+    transactions = []
+    for item in items[:limit]:
+        receiver = item.get("to") or {}  # "to" is empty when a contract is created
+        transactions.append(
+            {
+                "hash": item["hash"],
+                "time": item["timestamp"],
+                "from": item["from"]["hash"],
+                "to": receiver.get("hash"),
+                "value_eth": wei_to_eth(item["value"]),
+                "status": item.get("status"),
+            }
+        )
+    return {"address": address, "network": "ethereum", "transactions": transactions}
