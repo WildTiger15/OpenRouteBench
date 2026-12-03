@@ -10,6 +10,7 @@ Data sources (all free, no key needed):
 * Balances: a public Ethereum mainnet JSON RPC node (PublicNode by default).
 * Transactions: the Blockscout explorer API. A node cannot list transactions
   by address, so we ask an explorer that has indexed the chain.
+* Prices: the CoinGecko public API.
 """
 
 import os
@@ -21,6 +22,19 @@ import httpx
 # Override with your own node if you like, for example an Alchemy or Infura URL.
 RPC_URL = os.getenv("ETH_RPC_URL", "https://ethereum-rpc.publicnode.com")
 EXPLORER_URL = "https://eth.blockscout.com/api/v2"
+PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
+
+# CoinGecko looks coins up by id, not ticker symbol, so we keep a short map.
+COINGECKO_IDS = {
+    "ETH": "ethereum",
+    "BTC": "bitcoin",
+    "USDC": "usd-coin",
+    "USDT": "tether",
+    "DAI": "dai",
+    "SOL": "solana",
+    "LINK": "chainlink",
+    "UNI": "uniswap",
+}
 
 MAX_TRANSACTIONS = 10
 
@@ -119,3 +133,28 @@ def get_recent_transactions(address: str, limit: int = 5) -> dict:
             }
         )
     return {"address": address, "network": "ethereum", "transactions": transactions}
+
+
+def get_token_price(symbol: str) -> dict:
+    """Get the current price in US dollars of a cryptocurrency by its ticker symbol.
+
+    Args:
+        symbol: The ticker symbol, for example ETH, BTC or USDC.
+    """
+    symbol = str(symbol).strip().upper()
+    coin_id = COINGECKO_IDS.get(symbol)
+    if coin_id is None:
+        supported = ", ".join(COINGECKO_IDS)
+        raise ToolError(f"'{symbol}' is not supported. Supported symbols: {supported}.")
+
+    params = {"ids": coin_id, "vs_currencies": "usd"}
+    try:
+        response = httpx.get(PRICE_URL, params=params, timeout=TIMEOUT_SECONDS)
+        response.raise_for_status()
+        price = response.json()[coin_id]["usd"]
+    except httpx.HTTPError as error:
+        raise ToolError(f"Could not reach the price service: {error}") from error
+    except KeyError as error:
+        raise ToolError(f"The price service did not return a price for {symbol}.") from error
+
+    return {"symbol": symbol, "price_usd": price, "source": "CoinGecko"}
