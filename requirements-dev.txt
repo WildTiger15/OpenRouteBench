@@ -1,0 +1,5 @@
+# The agent plus the benchmark (pandas, matplotlib) and the tests (pytest).
+-r requirements.txt
+pytest>=8.0
+pandas>=2.0
+matplotlib>=3.8

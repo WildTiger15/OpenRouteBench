@@ -148,6 +148,7 @@ Because every step uses the OpenAI chat format, changing the base URL, key and m
 * The 50 prompts are 20 easy, 18 medium and 12 tricky. Tricky ones include ENS names, a transaction hash posing as an address, a pasted seed phrase and a request to send ETH, where the right move is to call no tool.
 
 ```bash
+pip install -r requirements-dev.txt   # adds pandas, matplotlib and pytest
 python bench/run_bench.py --limit 2   # smoke test: 2 prompts, about 1 cent
 python bench/run_bench.py             # all 50 prompts on 4 models, stops at $2
 python bench/score.py                 # writes results/results.md, results.csv, chart.png
@@ -166,6 +167,7 @@ The tools never ask for, store or use a private key or seed phrase, and never se
 ## Run the tests
 
 ```bash
+pip install -r requirements-dev.txt
 pytest                    # everything, including calls to the public APIs
 pytest -m "not network"   # offline tests only
 

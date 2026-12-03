@@ -1,6 +1,4 @@
+# What the agent needs. For the benchmark and tests: pip install -r requirements-dev.txt
 httpx>=0.27
 python-dotenv>=1.0
 langchain-openai>=0.3
-pytest>=8.0
-pandas>=2.0
-matplotlib>=3.8
