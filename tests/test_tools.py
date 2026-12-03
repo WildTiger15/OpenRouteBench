@@ -1,0 +1,62 @@
+"""Tests for the read only wallet tools.
+
+Tests marked "network" call real public APIs. Run only the offline ones with:
+    pytest -m "not network"
+"""
+
+from decimal import Decimal
+
+import pytest
+
+import tools
+
+# vitalik.eth, a well known public address with a long history.
+KNOWN_ADDRESS = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+
+
+# ---- address checks (offline) ----
+
+def test_check_address_accepts_valid_address():
+    assert tools.check_address(f"  {KNOWN_ADDRESS} ") == KNOWN_ADDRESS
+
+
+@pytest.mark.parametrize(
+    "bad_address",
+    [
+        "",
+        "hello",
+        "0x123",  # too short
+        KNOWN_ADDRESS + "00",  # too long
+        "0xZZdA6BF26964aF9D7eEd9e03E53415D37aA96045",  # not hexadecimal
+        KNOWN_ADDRESS[2:],  # missing 0x
+    ],
+)
+def test_check_address_rejects_bad_addresses(bad_address):
+    with pytest.raises(tools.ToolError, match="not a valid Ethereum address"):
+        tools.check_address(bad_address)
+
+
+def test_check_address_explains_ens_names():
+    with pytest.raises(tools.ToolError, match="ENS name"):
+        tools.check_address("vitalik.eth")
+
+
+def test_wei_to_eth():
+    assert tools.wei_to_eth(10**18) == "1"
+    assert tools.wei_to_eth(1_500_000_000_000_000_000) == "1.5"
+    assert tools.wei_to_eth(0) == "0"
+
+
+# ---- get_balance ----
+
+def test_get_balance_rejects_bad_address_before_calling_network():
+    with pytest.raises(tools.ToolError):
+        tools.get_balance("not an address")
+
+
+@pytest.mark.network
+def test_get_balance_for_known_address():
+    result = tools.get_balance(KNOWN_ADDRESS)
+    assert result["address"] == KNOWN_ADDRESS
+    assert result["network"] == "ethereum"
+    assert Decimal(result["balance_eth"]) >= 0
