@@ -72,6 +72,7 @@ def score_model(rows):
         cost_per_1000_usd=round(1000 * own["cost_usd"].astype(float).mean(), 4),
         avg_tokens_in=round(own["tokens_in"].astype(float).mean()),
         avg_tokens_out=round(own["tokens_out"].astype(float).mean()),
+        cut_off_count=int((own.get("cut_off", pd.Series(dtype=str)).astype(str) == "True").sum()),
         error_rate_pct=round(100 * errors.mean(), 1),
         failover_rate_pct=round(100 * failovers.mean(), 1),
         providers=", ".join(sorted({p for cell in own["providers"].dropna() for p in str(cell).split("|")})),
@@ -103,13 +104,13 @@ def write_markdown(summary, requests, path):
         "",
         "## Accuracy by difficulty",
         "",
-        "| Model | Easy | Medium | Tricky | Avg tokens in | Avg tokens out | Providers seen |",
-        "|---|---|---|---|---|---|---|",
+        "| Model | Easy | Medium | Tricky | Cut off before deciding | Avg tokens in | Avg tokens out | Providers seen |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for _, m in summary.iterrows():
         lines.append(
             f"| {m['model']} | {m['accuracy_easy_pct']}% | {m['accuracy_medium_pct']}% "
-            f"| {m['accuracy_tricky_pct']}% | {m['avg_tokens_in']} | {m['avg_tokens_out']} | {m['providers']} |"
+            f"| {m['accuracy_tricky_pct']}% | {m['cut_off_count']} | {m['avg_tokens_in']} | {m['avg_tokens_out']} | {m['providers']} |"
         )
     lines += [
         "",
@@ -126,7 +127,10 @@ def write_markdown(summary, requests, path):
         "* Latency is the time for the whole question (every model call in the tool loop), "
         "measured from one home internet connection. Cost is what OpenRouter reported charging.",
         "* Accuracy only counts questions the model answered itself. Errors and failovers are "
-        "reported separately.",
+        "reported separately. A reply cut off by the 1,000 token cap before any tool call counts "
+        "as wrong, even where no tool was expected, because the model never decided.",
+        "* Mocked prices are realistic fixed values (for example USDC at $1), so a careful model "
+        "is not punished for distrusting impossible data.",
         "* Per request data: [requests.csv](requests.csv). Matching rules: "
         "[bench/matching.py](../bench/matching.py).",
         "",
