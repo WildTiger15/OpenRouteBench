@@ -71,6 +71,7 @@
     .stats { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 14px; }
     .stats strong { color: var(--text); font-weight: 600; }
     .error { background: var(--error-bg); color: var(--error-text); border-radius: 8px; padding: 12px 14px; }
+    .rerouted { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
     footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
     a { color: var(--accent); }
   </style>
@@ -303,14 +304,21 @@
       item.append(el("strong", "", value));
       return item;
     };
+    // If the chosen model failed, the server rerouted the question to a backup.
+    const notes = [];
+    if (data.failover) {
+      notes.push(el("div", "rerouted",
+        `${data.model} was unavailable, so this was answered by the backup model ${data.servedBy}.`));
+    }
+
     stats.append(
-      stat("Model", data.model),
+      stat("Model", data.failover ? `${data.servedBy} (backup)` : data.servedBy),
       stat("Latency", `${(data.latencyMs / 1000).toFixed(2)} s`),
       stat("Cost", `$${data.costUsd.toFixed(6)}`),
       stat("Tokens", `${data.tokensIn} in, ${data.tokensOut} out`),
     );
 
-    result.replaceChildren(answer, tools, stats);
+    result.replaceChildren(...notes, answer, tools, stats);
   }
 </script>
 </body>
