@@ -1,21 +1,10 @@
-<!--
-DRAFT. Two sections are yours to write in your own words: the opening and the takeaways.
-They are marked with "YOU WRITE THIS". Notes under each list the facts you can draw on.
-Everything else is a draft you can edit freely. Every number comes from results/results.md
-(run on 2026-12-03). Remove this comment before publishing.
--->
-
 # One agent, four open weight models: what I learned building a tool calling benchmark on an inference gateway
 
-<!-- YOU WRITE THIS: the opening (3 to 5 sentences).
-Facts you can use:
-* Why you built it: you wanted to see how open weight models behave as agents, not just as chatbots.
-* The question you set out to answer: if the code stays the same and only the model changes, how different are accuracy, speed and cost?
-* What it is: a read only crypto wallet agent, templates in Python and TypeScript, a 50 prompt benchmark, a live demo.
-* The headline: all four models tied on accuracy (96%), but speed varied about 5x and cost about 14x.
--->
+I wanted to know how open weight models hold up as agents, not as chatbots. So I built one small agent that answers questions about public Ethereum wallets by calling tools, and ran it unchanged on DeepSeek, Qwen, Kimi and GLM through OpenRouter. Between runs, only the model name changed.
 
-**Try it:** [live demo and results](https://openroutebench.vercel.app) · **Code:** [github.com/WildTiger15/OpenRouteBench](https://github.com/WildTiger15/OpenRouteBench) · **Run it yourself in 5 minutes:** [quickstart](QUICKSTART.md)
+The answer: all four got 96% of the 50 test prompts right. Speed and cost were another story. The fastest model was about 5x quicker than the slowest at the median, and the cheapest was about 14x cheaper than the most expensive. This post walks through how it is built, from the first API call to the benchmark, including two benchmark runs I had to throw away.
+
+**Try it:** [live demo and results](https://openroutebench.vercel.app) · **Code:** [github.com/WildTiger15/OpenRouteBench](https://github.com/WildTiger15/OpenRouteBench) · **Run it yourself in 5 minutes:** [quickstart](https://github.com/WildTiger15/OpenRouteBench/blob/main/docs/QUICKSTART.md)
 
 ## Step 1: one API call
 
@@ -91,10 +80,12 @@ It also handles failure the way a production agent should (simplified below). A 
 try:
     stats = answer_question(client, model, prompt["question"])
 except ModelCallFailed as primary_error:
-    backup = BACKUP_MODELS.get(model, DEFAULT_BACKUP)
+    backup = agent.backup_for(model)
     row["failover"] = True
     stats = answer_question(client, backup, prompt["question"])
 ```
+
+The live demo and both agents use the same backups, so a visitor still gets an answer when a model is down, with a note saying which backup answered.
 
 ### Two runs I threw away
 
@@ -113,7 +104,7 @@ The second run looked clean but had two flaws in my own benchmark. I had mocked 
 | Kimi K2.6 | 96% | 7.87 s | 20.55 s | $1.37 |
 | GLM 5.3 | 96% | 1.93 s | 4.42 s | $0.78 |
 
-![Accuracy, latency and cost per model](../results/chart.png)
+![Accuracy, latency and cost per model](https://raw.githubusercontent.com/WildTiger15/OpenRouteBench/main/results/chart.png)
 
 Every model got 48 of 50 right and all four were perfect on the easy prompts. The misses clustered on the same traps:
 
@@ -123,19 +114,18 @@ Every model got 48 of 50 right and all four were perfect on the easy prompts. Th
 
 ## Takeaways
 
-<!-- YOU WRITE THIS: your takeaways (which model you would pick for what, and the limits).
-Facts you can use:
-* Accuracy tied at 96%, so the choice comes down to speed and cost.
-* GLM 5.3: fastest, 1.93 s median and 4.42 s p95, $0.78 per 1,000 requests.
-* DeepSeek V4 Flash: cheapest, $0.12 per 1,000 requests, 2.42 s median. About 14x cheaper than Qwen.
-* Qwen 3.6 Plus and Kimi K2.6: slowest and most expensive here; both used more output tokens (Qwen averaged 640 out vs about 214 for DeepSeek and GLM).
-* All four filled in an address from memory for an ENS name: a reason to validate tool inputs in code, not trust the model.
-* The gateway mattered: one code path, many providers per model, retries and failover in a few dozen lines of code.
-* Limits: 50 prompts and one run per model; latency measured from one home connection; tool results were mocked.
--->
+**Accuracy did not decide it.** On this test set all four models tied at 96%, so the choice comes down to speed and cost.
+
+* **For anything a person waits on, I would pick GLM 5.3.** It had the fastest median (1.93 s) and the lowest p95 (4.42 s), so even its slower answers came back quickly. It costs $0.78 per 1,000 requests.
+* **For background or high volume work, I would pick DeepSeek V4 Flash.** At $0.12 per 1,000 requests it was the cheapest by a wide margin, and at 2.42 s median it was nearly as quick as GLM.
+* **Qwen 3.6 Plus and Kimi K2.6 were just as accurate but slower and more expensive here.** They wrote more output per question (Qwen averaged 640 tokens out and Kimi 305, against about 214 for DeepSeek and GLM), and they were the two that ran out of budget while still thinking.
+* **Validate tool inputs in code, not in the prompt.** Every model filled in an address for `vitalik.eth` from memory instead of saying the tools only accept addresses. When DeepSeek first passed `vitalik.eth` itself, the address check in the tool rejected it. That check, not the prompt, is what kept bad input out.
+* **The gateway did a lot of quiet work.** One code path reached four model families served by 24 different providers, and retries plus failover to a backup model took a few dozen lines.
+
+**The limits.** 50 prompts and one run per model is a small test, so a gap of a few points would be noise, and a harder prompt set might separate the models where this one did not. Latency was measured from one home internet connection in a single run, and tool results were mocked, so real block explorer delays are not included.
 
 ## Try it yourself
 
 * Live demo and results: [openroutebench.vercel.app](https://openroutebench.vercel.app)
 * Code, benchmark and every request logged: [github.com/WildTiger15/OpenRouteBench](https://github.com/WildTiger15/OpenRouteBench)
-* From zero to your first answer: [the quickstart](QUICKSTART.md)
+* From zero to your first answer: [the quickstart](https://github.com/WildTiger15/OpenRouteBench/blob/main/docs/QUICKSTART.md)

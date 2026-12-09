@@ -209,7 +209,7 @@ python/       config.py, tools.py, agent.py (LangChain), hello.py (first raw API
 typescript/   tools.ts, agent.ts (Vercel AI SDK), limits.ts, api/ask.ts, public/index.html
 bench/        prompts.jsonl, matching.py, run_bench.py, score.py
 results/      results.md, results.csv, requests.csv, chart.png
-docs/         QUICKSTART.md, BLOG.md (draft), PRIMER.md, images/
+docs/         QUICKSTART.md, BLOG.md, PRIMER.md, images/
 tests/        Python tests (tools, matching rules, benchmark runner)
 ```
 
