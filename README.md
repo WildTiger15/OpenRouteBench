@@ -140,6 +140,30 @@ flowchart LR
 
 Because every step uses the OpenAI chat format, changing the base URL, key and model name is enough to move to another gateway or model.
 
+### When a model fails
+
+Failures are handled at two levels:
+
+* **Inside OpenRouter:** each model is hosted by several providers, and OpenRouter sends each request to a healthy one. In the benchmark, GLM 5.3 was served by 15 different providers.
+* **Inside the agent:** a timeout, rate limit or server error is retried once. If the model still fails, or the request is refused (for example a renamed model), the question is rerouted to a backup model. Both agents, the live demo and the benchmark use the same backups:
+
+| If this fails | It reroutes to |
+|---|---|
+| `deepseek/deepseek-v4-flash` | `qwen/qwen3.6-plus` |
+| `qwen/qwen3.6-plus`, `moonshotai/kimi-k2.6`, `z-ai/glm-5.3` or any other model | `deepseek/deepseek-v4-flash` |
+
+Try it with a model name that does not exist:
+
+```
+$ python python/agent.py --model acme/no-such-model "What is the balance of 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045?"
+Model:  deepseek/deepseek-v4-flash
+Note:   rerouted to the backup model because acme/no-such-model failed (400)
+Tool:   get_balance({"address": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"})
+Answer: The balance of 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 is 5.8366 ETH.
+```
+
+The demo shows the same thing: the answer says which backup model answered and why.
+
 ### How the benchmark keeps it fair
 
 * Every model gets the same system prompt, the same tool schemas, temperature 0 and at most 1,000 output tokens per reply.
