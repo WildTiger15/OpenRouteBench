@@ -60,13 +60,8 @@ MODELS = [
 ]
 
 # Where a question goes if its model fails twice in a row.
-BACKUP_MODELS = {
-    "deepseek/deepseek-v4-flash": "qwen/qwen3.6-plus",
-    "qwen/qwen3.6-plus": "deepseek/deepseek-v4-flash",
-    "moonshotai/kimi-k2.6": "deepseek/deepseek-v4-flash",
-    "z-ai/glm-5.3": "deepseek/deepseek-v4-flash",
-}
-DEFAULT_BACKUP = "deepseek/deepseek-v4-flash"  # for any model not listed above
+# Backup models come from the agent, so the demo and the benchmark reroute the same way.
+DEFAULT_BACKUP = agent.DEFAULT_BACKUP
 
 TOOL_SCHEMAS = [convert_to_openai_tool(t) for t in agent.TOOLS]
 RETRY_WAIT_SECONDS = 2
@@ -214,7 +209,7 @@ def run_one(client, model, prompt):
     try:
         stats = answer_question(client, model, prompt["question"])
     except ModelCallFailed as primary_error:
-        backup = BACKUP_MODELS.get(model, DEFAULT_BACKUP)
+        backup = agent.backup_for(model)
         row["failover"] = True
         row["served_by"] = backup
         print(f"  failover: {model} failed ({primary_error}); trying {backup}")
