@@ -41,6 +41,49 @@ const MAX_STEPS = 5;
 // full output limit (often 65,536 tokens) and can refuse the call.
 const MAX_OUTPUT_TOKENS = 1000;
 
+// If a model fails (it is down, overloaded, renamed, or the request is refused),
+// the question is rerouted to its backup. Same map as python/agent.py.
+export const BACKUP_MODELS: Record<string, string> = {
+  "deepseek/deepseek-v4-flash": "qwen/qwen3.6-plus",
+  "qwen/qwen3.6-plus": "deepseek/deepseek-v4-flash",
+  "moonshotai/kimi-k2.6": "deepseek/deepseek-v4-flash",
+  "z-ai/glm-5.3": "deepseek/deepseek-v4-flash",
+};
+export const DEFAULT_BACKUP = "deepseek/deepseek-v4-flash"; // for any model not listed above
+
+export function backupFor(modelName: string) {
+  return BACKUP_MODELS[modelName] ?? DEFAULT_BACKUP;
+}
+
+/** A short reason for a failed call: the HTTP status if there is one. Never the error body. */
+function failureReason(error: unknown) {
+  // After its retries the AI SDK wraps the last error in a RetryError.
+  const last = (error as { lastError?: unknown })?.lastError ?? error;
+  const status = (last as { statusCode?: number })?.statusCode;
+  return status ? String(status) : ((last as Error)?.name ?? "error");
+}
+
+/**
+ * Run `attempt` on the model, and on its backup if the model fails.
+ * Returns the result plus which model answered.
+ */
+export async function withFailover<T>(modelName: string, attempt: (model: string) => Promise<T>) {
+  try {
+    const result = await attempt(modelName);
+    return { result, servedBy: modelName, failover: false, failedModelError: "" };
+  } catch (error) {
+    const backup = backupFor(modelName);
+    if (backup === modelName) throw error;
+    const result = await attempt(backup);
+    return {
+      result,
+      servedBy: backup,
+      failover: true,
+      failedModelError: `${modelName} failed (${failureReason(error)})`,
+    };
+  }
+}
+
 /** Run a tool, sending errors back to the model as text instead of crashing. */
 async function safely<T>(run: () => Promise<T>) {
   try {
@@ -83,19 +126,34 @@ const agentTools = {
   }),
 };
 
-/** Create a chat model pointed at the configured gateway. */
-function makeModel(modelName: string) {
+function requireApiKey() {
   const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
     throw new Error("LLM_API_KEY is not set. Copy .env.example to .env and add your key.");
   }
+  return apiKey;
+}
+
+/** Create a chat model pointed at the configured gateway. */
+function makeModel(modelName: string) {
+  const apiKey = requireApiKey();
   const gateway = createOpenAICompatible({ name: "gateway", baseURL: BASE_URL, apiKey, includeUsage: true });
   return gateway(modelName);
 }
 
-/** Answer one question. Returns the answer, every tool call made, and usage. */
+/**
+ * Answer one question, rerouting to a backup model if the first one fails.
+ * Returns the answer, every tool call made, usage, and which model answered.
+ */
 export async function ask(question: string, modelName = DEFAULT_MODEL) {
+  requireApiKey(); // a missing key is not a model failure: stop here, do not reroute
   const start = performance.now();
+  const { result, ...served } = await withFailover(modelName, (model) => answerWith(question, model));
+  return { ...result, ...served, latencyMs: Math.round(performance.now() - start) };
+}
+
+/** Run the tool calling loop on one model. Gateway errors are thrown. */
+async function answerWith(question: string, modelName: string) {
   // generateText runs the whole loop for us: model, tool calls, tool results,
   // model again, until the model answers in text or MAX_STEPS is reached.
   const result = await generateText({
@@ -106,6 +164,7 @@ export async function ask(question: string, modelName = DEFAULT_MODEL) {
     stopWhen: isStepCount(MAX_STEPS),
     temperature: 0,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
+    maxRetries: 1, // retry a failed call once, then reroute to the backup model
   });
 
   const toolCalls = result.steps.flatMap((step) =>
@@ -120,7 +179,6 @@ export async function ask(question: string, modelName = DEFAULT_MODEL) {
   return {
     answer: result.text,
     toolCalls,
-    latencyMs: Math.round(performance.now() - start),
     tokensIn: result.totalUsage.inputTokens ?? 0,
     tokensOut: result.totalUsage.outputTokens ?? 0,
     costUsd,
@@ -140,7 +198,10 @@ async function main() {
 
   const modelName = values.model ?? DEFAULT_MODEL;
   const result = await ask(question, modelName);
-  console.log(`Model:  ${modelName}`);
+  console.log(`Model:  ${result.servedBy}`);
+  if (result.failover) {
+    console.log(`Note:   rerouted to the backup model because ${result.failedModelError}`);
+  }
   for (const call of result.toolCalls) {
     console.log(`Tool:   ${call.name}(${JSON.stringify(call.args)})`);
   }
